@@ -43,5 +43,11 @@ Windows: use `mvnw.cmd` and configure environment variables in your shell.
 | PATCH | `/api/appointments/{id}/reject` | Reject |
 | PATCH | `/api/appointments/{id}/cancel` | Cancel |
 
-## Security note
-Previously committed credentials must be rotated; updating the current configuration does not erase historical Git commits. This is a demonstration project, not a system for real patient data.
+## Testing
+`./mvnw verify` runs the full suite on every push via GitHub Actions:
+
+- **Unit tests** (JUnit 5 + Mockito) for booking rules, status transitions, slot generation, registration and JWT handling.
+- **Integration tests** (`@SpringBootTest` + MockMvc + H2) that drive the real security filter chain end to end: register → login → set availability → book → confirm/cancel, plus 401/403 and validation cases.
+
+## Security
+Secrets are read only from environment variables; nothing sensitive is stored in the repository. This is a portfolio project and is not intended for real patient data.
