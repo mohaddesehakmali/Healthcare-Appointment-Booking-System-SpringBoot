@@ -3,9 +3,11 @@ package com.health.healthcareappointmentbookingsystem.service;
 import com.health.healthcareappointmentbookingsystem.dto.dtoRequest.AppointmentRequest;
 import com.health.healthcareappointmentbookingsystem.dto.dtoResponse.AppointmentResponse;
 import com.health.healthcareappointmentbookingsystem.entity.*;
+import com.health.healthcareappointmentbookingsystem.event.AppointmentEvent;
 import com.health.healthcareappointmentbookingsystem.mapper.AppointmentMapper;
 import com.health.healthcareappointmentbookingsystem.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,7 @@ public class AppointmentService {
     private final PatientRepository patientRepository;
     private final DoctorRepository doctorRepository;
     private final DoctorAvailabilityRepository availabilityRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public AppointmentResponse bookAppointment(AppointmentRequest request) {
@@ -51,7 +54,7 @@ public class AppointmentService {
         appointment.setAppointmentDateTime(start);
         appointment.setReasonForVisit(request.getReasonForVisit());
         appointment.setStatus(AppointmentStatus.PENDING);
-        return AppointmentMapper.toResponse(appointmentRepository.save(appointment));
+        return saveAndPublish(appointment);
     }
 
     @Transactional
@@ -84,7 +87,13 @@ public class AppointmentService {
             }
         }
         appointment.setStatus(next);
-        return AppointmentMapper.toResponse(appointmentRepository.save(appointment));
+        return saveAndPublish(appointment);
+    }
+
+    private AppointmentResponse saveAndPublish(Appointment appointment) {
+        Appointment saved = appointmentRepository.save(appointment);
+        eventPublisher.publishEvent(AppointmentEvent.from(saved));
+        return AppointmentMapper.toResponse(saved);
     }
 
     @Transactional(readOnly = true)
