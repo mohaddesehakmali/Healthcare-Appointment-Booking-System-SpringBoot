@@ -2,12 +2,14 @@ package com.health.healthcareappointmentbookingsystem.service;
 
 import com.health.healthcareappointmentbookingsystem.dto.dtoRequest.AppointmentRequest;
 import com.health.healthcareappointmentbookingsystem.entity.*;
+import com.health.healthcareappointmentbookingsystem.event.AppointmentEvent;
 import com.health.healthcareappointmentbookingsystem.repository.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -24,6 +26,7 @@ class AppointmentServiceTest {
     @Mock PatientRepository patientRepository;
     @Mock DoctorRepository doctorRepository;
     @Mock DoctorAvailabilityRepository availabilityRepository;
+    @Mock ApplicationEventPublisher eventPublisher;
     @InjectMocks AppointmentService service;
 
     User patientUser;
@@ -107,6 +110,37 @@ class AppointmentServiceTest {
         when(appointmentRepository.findById(99L)).thenReturn(Optional.of(a));
         when(appointmentRepository.save(a)).thenReturn(a);
         assertThat(service.cancelAppointment(99L).getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+    }
+
+    @Test void validBookingPublishesPendingEvent() {
+        availableDoctor();
+        when(appointmentRepository.save(any())).thenAnswer(inv -> {
+            Appointment saved = inv.getArgument(0);
+            saved.setId(99L);
+            return saved;
+        });
+        service.bookAppointment(request);
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof AppointmentEvent ev
+                && ev.appointmentId().equals(99L) && ev.status() == AppointmentStatus.PENDING
+                && ev.patientId().equals(10L) && ev.doctorId().equals(20L)));
+    }
+
+    @Test void cancellationPublishesCancelledEvent() {
+        Appointment a = pendingAppointment();
+        when(appointmentRepository.findById(99L)).thenReturn(Optional.of(a));
+        when(appointmentRepository.save(a)).thenReturn(a);
+        service.cancelAppointment(99L);
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof AppointmentEvent ev
+                && ev.status() == AppointmentStatus.CANCELLED));
+    }
+
+    @Test void rejectedRequestPublishesNoEvent() {
+        Appointment a = pendingAppointment();
+        User other = User.builder().id(55L).email("other@test.com").role(Role.PATIENT).build();
+        a.getPatient().setUser(other);
+        when(appointmentRepository.findById(99L)).thenReturn(Optional.of(a));
+        assertThatThrownBy(() -> service.cancelAppointment(99L)).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(eventPublisher);
     }
 
     private Appointment pendingAppointment() {

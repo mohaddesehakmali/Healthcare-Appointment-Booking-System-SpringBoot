@@ -16,3 +16,7 @@ jobs:
           cache: maven
       - name: Run unit and integration tests
         run: bash ./mvnw -B verify
+      - name: Build Docker image
+        run: docker build -t healthconnect:ci .
+      - name: Validate docker compose file
+        run: DB_PASSWORD=ci JWT_SECRET=ci-secret-ci-secret-ci-secret-ci-secret docker compose config -q
